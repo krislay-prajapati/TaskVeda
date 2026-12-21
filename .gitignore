@@ -1,0 +1,8 @@
+# OS
+
+node_modules/
+**/.next/
+**/dist/
+**/build/
+.env
+.env.*
