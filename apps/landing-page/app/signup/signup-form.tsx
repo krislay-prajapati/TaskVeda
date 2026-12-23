@@ -206,7 +206,7 @@ if(error){
       setStatus(getErrorMessage(error))
     }
 
-    if(!isVerifying){
+    if(isVerifying){
       return(
         <div className = "w-full max-w-md text-left">
           <button
