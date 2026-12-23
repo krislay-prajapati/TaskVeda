@@ -2,6 +2,17 @@ import "dotenv/config";
 import process from "process";
 
 
+const parseRedisDatabase = (value: string | undefined): number => {
+  const database = Number(value ?? 0);
+
+  if (!Number.isInteger(database) || database < 0) {
+    throw new Error("REDIS_DB must be a non-negative integer.");
+  }
+
+  return database;
+};
+
+
 
 const parsePort = (value:string | undefined) : number => {
     const port = Number(value ?? 4000);
@@ -17,4 +28,10 @@ const parsePort = (value:string | undefined) : number => {
 export const env = {
     PORT: parsePort(process.env.PORT),
     nodeEnv: process.env.NODE_ENV || "development",
+     redis: {
+    host: process.env.REDIS_HOST ?? "localhost",
+    port: parsePort(process.env.REDIS_PORT ?? "6379"),
+    password: process.env.REDIS_PASSWORD || undefined,
+    database: parseRedisDatabase(process.env.REDIS_DB)
+     }
 } as const;
