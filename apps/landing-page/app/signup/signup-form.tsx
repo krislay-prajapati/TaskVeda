@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { SubmitEvent, useState , useEffect } from "react";
 import { countries } from "./countries";
 import styles from "./signup.module.css";
-import { SignUp, useSignUp } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
-import { SubmitEvent } from "react";
+import {  useSignUp } from "@clerk/nextjs";
 
+
+ 
 
 
 
@@ -105,7 +105,7 @@ async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         await redirectWithSessionToken();
         return;
       }
-      const verification = await SignUp.verification.sendEmailCode();
+         const verification = await signUp.verifications.sendEmailCode();
 
       if(verification.error){
         throw verification.error;
@@ -132,14 +132,13 @@ async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
       return;
     }
 
-    try{
-      const {error} = await SignUp.sso({
-        strategy:provider === "Google"
- ? "outh_google" : "outh_github",
-redirectUrl : `/auth/complete?role=${encodedURLComponent(role)}` ,
-unsafeMetaData : {role},
-
-});
+    try {
+      const { error } = await signUp.sso({
+        strategy: provider === "Google" ? "oauth_google" : "oauth_github",
+        redirectUrl: `/auth/complete?role=${encodeURIComponent(role)}`,
+        redirectCallbackUrl: `/signup?role=${role}`,
+        unsafeMetadata: { role },
+      });
 
 if(error){
   throw error
@@ -174,6 +173,123 @@ if(error){
       if(signUp.status != "complete"){
         throw new Error("Your email was verified , but signup is not complete.")
       }
+      await redirectWithSessionToken();
+    }catch(error){
+      setIsError(true);
+      setStatus(getErrorMessage(error))
+    }
+    
+
+  }
+
+  async function resendVerificationCode(){
+    setStatus("");
+    setIsError(false);
+
+    if(!signUp){
+      
+      return;
+    }
+
+    try{
+      const {error} = await signUp.verifications.sendEmailCode() ;
+      if(error){
+         setIsError(true);
+         setStatus(getErrorMessage(error))
+       return;
+      }
+
+     
+      setStatus("A new verification code has been sent.")
+    }catch(error){
+      setIsError(true);
+      setStatus(getErrorMessage(error))
+    }
+
+    if(!isVerifying){
+      return(
+        <div className = "w-full max-w-md text-left">
+          <button
+          type="button"
+          onClick={()=>{
+            void signUp?.reset();
+            setIsVerifying(false);
+            setVerificationCode("");
+            setStatus("")
+          }}
+
+          className="mb-8 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#5e625c] transition hover:text-[#252724]"
+          >
+             <span aria-hidden="true">←</span>
+            Back to account details
+
+         </button>
+         <div className="text-center" 
+          >
+           <span className="inline-flex rounded-full bg-[#e9f4e6] px-3 py-1.5 text-xs font-semibold text-[#4f754d]">
+            Verify your email
+          </span> 
+          <h1 className={`${styles.formTitle} mt-4 text-[#171916]`}>
+            Check your inbox
+          </h1>
+           <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#72766f]">
+            Enter the six-digit code sent to{" "}
+            <span className="font-semibold text-[#30332f]">{pendingEmail}</span>
+            .
+          </p>
+          </div>
+            <form onSubmit={handleVerification} className="mt-8 space-y-5">
+          <label className="grid gap-2 text-sm font-semibold text-[#30332f]">
+            Verification code
+            <input
+              value={verificationCode}
+              onChange={(event) =>
+                setVerificationCode(event.target.value.replace(/\D/g, ""))
+              }
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              minLength={6}
+              maxLength={6}
+              required
+              autoFocus
+              className="h-12 rounded-xl border border-black/13 bg-white px-4 text-center font-mono text-lg tracking-[0.35em] outline-none transition placeholder:text-[#a2a59f] focus:border-[#5d8b59] focus:ring-3 focus:ring-[#dcebd9]"
+              placeholder="000000"
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={isLoading || verificationCode.length !== 6}
+            className="h-12 w-full cursor-pointer rounded-xl bg-[#252724] text-sm font-semibold text-white shadow-sm transition hover:bg-[#3b3e39] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isLoading ? "Verifying..." : "Verify and continue"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void resendVerificationCode()}
+            disabled={isLoading}
+            className="w-full cursor-pointer text-center text-sm font-semibold text-[#497446] disabled:opacity-50"
+          >
+            Send a new code
+          </button>
+
+          {status && (
+            <p
+              className={`rounded-xl px-4 py-3 text-center text-xs font-medium ${
+                isError
+                  ? "bg-[#fff0ee] text-[#9a4d45]"
+                  : "bg-[#edf5eb] text-[#4e704b]"
+              }`}
+              role={isError ? "alert" : "status"}
+            >
+              {status}
+            </p>
+          )}
+        </form>
+        </div>
+      )
+
     }
     
 
