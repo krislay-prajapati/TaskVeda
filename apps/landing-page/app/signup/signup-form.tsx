@@ -1,134 +1,121 @@
 "use client";
 
 import Link from "next/link";
-import { SubmitEvent, useState , useEffect } from "react";
+import { SubmitEvent, useState } from "react";
 import { countries } from "./countries";
 import styles from "./signup.module.css";
-import {  useSignUp } from "@clerk/nextjs";
-
-
- 
-
-
-
-
+import { useSignUp } from "@clerk/nextjs";
 
 interface SignupFormProps {
   role: "client" | "freelancer";
 }
 
 export function SignupForm({ role }: SignupFormProps) {
-  const {signUp , fetchStatus} = useSignUp();
+  const { signUp, fetchStatus } = useSignUp();
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState("");
-  const [isError , setIsError] = useState(false);
-  const [verificationCode , setVerificationCode] = useState("");
-  const [pendingEmail , setPendingEmail] = useState("");
-  const [isVerifying , setIsVerifying] = useState(false);
-  
-
-
-
+  const [isError, setIsError] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const isClient = role === "client";
   const isLoading = fetchStatus === "fetching";
 
-  function getErrorMessage (error:unknown){
-    if(error instanceof Error) {
-    return error.message ;
-  }
-
-  if(error && typeof error === "object" && "message" in error) {
-    return String(error.message);
-  }
-  return "We couldn't create your account. Please try again later.";
-}
-
-
-async function redirectWithSessionToken(){
-  if(!signUp){
-    return;
-  }
-  const{error} = await signUp.finalize({
-    navigate:async ({session , decorateUrl})=>{
-      const token = await session.getToken();
-
-      if(!token){
-        throw new Error("Clerk did not return a session token.");
-
-      }
-
-      window.location.assign(
-        decorateUrl(
-          `/api/sign-up?token=${encodeURIComponent(token)}&role=${encodeURIComponent(role)}`,
-        )
-      )
+  function getErrorMessage(error: unknown) {
+    if (error instanceof Error) {
+      return error.message;
     }
-  })
-  if(error){
-    throw error;
-  }
-}
 
-async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    if (error && typeof error === "object" && "message" in error) {
+      return String(error.message);
+    }
+    return "We couldn't create your account. Please try again later.";
+  }
+
+  async function redirectWithSessionToken() {
+    if (!signUp) {
+      return;
+    }
+    const { error } = await signUp.finalize({
+      navigate: async ({ session, decorateUrl }) => {
+        const token = await session.getToken();
+
+        if (!token) {
+          throw new Error("Clerk did not return a session token.");
+        }
+
+        window.location.assign(
+          decorateUrl(
+            `/api/sign-up?token=${encodeURIComponent(token)}&role=${encodeURIComponent(role)}`,
+          ),
+        );
+      },
+    });
+    if (error) {
+      throw error;
+    }
+  }
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    setStatus("")
+    setStatus("");
     setIsError(false);
-    
-    if(!signUp){
+
+    if (!signUp) {
       setIsError(true);
-      setStatus("Authenstication is still loading. Please wait a moment and try again.");
+      setStatus(
+        "Authentication is still loading. Please wait a moment and try again.",
+      );
       return;
     }
 
-    const formData = new FormData(event?.currentTarget);
-    const emailAddress = String(formData.get("email")??"");
+    const formData = new FormData(event.currentTarget);
+    const emailAddress = String(formData.get("email") ?? "");
 
-    try{
-      const{error} = await signUp.password({
+    try {
+      const { error } = await signUp.password({
         emailAddress,
-        password: String(formData.get("password")??""),
-        firstName: String(formData.get("firstName")??""),
-        lastName: String(formData.get("lastName")??""),
-       legalAccepted :formData.get("terms") === "on",
-       unsafeMetadata: {
-        role,
-        country: String(formData.get("country")??""),
-       }
-      })
+        password: String(formData.get("password") ?? ""),
+        firstName: String(formData.get("firstName") ?? ""),
+        lastName: String(formData.get("lastName") ?? ""),
+        legalAccepted: formData.get("terms") === "on",
+        unsafeMetadata: {
+          role,
+          country: String(formData.get("country") ?? ""),
+        },
+      });
 
-      if(error){
+      if (error) {
         throw error;
       }
 
-      if(signUp.status ==="complete"){
+      if (signUp.status === "complete") {
         await redirectWithSessionToken();
         return;
       }
-         const verification = await signUp.verifications.sendEmailCode();
+      const verification = await signUp.verifications.sendEmailCode();
 
-      if(verification.error){
+      if (verification.error) {
         throw verification.error;
       }
 
       setPendingEmail(emailAddress);
       setIsVerifying(true);
-      setStatus("We sent a six-digit verification code to your email.")
-
-    }catch(error){
+      setStatus("We sent a six-digit verification code to your email.");
+    } catch (error) {
       setIsError(true);
       setStatus(getErrorMessage(error));
-
     }
   }
 
- async function handleSocialSignup(provider: "Google" | "GitHub") {
+  async function handleSocialSignup(provider: "Google" | "GitHub") {
     setStatus("");
     setIsError(false);
 
-    if(!signUp){
+    if (!signUp) {
       setIsError(true);
-      setStatus("Authentication is still loading please try again later.")
+      setStatus("Authentication is still loading. Please try again later.");
       return;
     }
 
@@ -136,109 +123,100 @@ async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
       const { error } = await signUp.sso({
         strategy: provider === "Google" ? "oauth_google" : "oauth_github",
         redirectUrl: `/auth/complete?role=${encodeURIComponent(role)}`,
-        redirectCallbackUrl: `/signup?role=${role}`,
+        redirectCallbackUrl: `/signup?role=${encodeURIComponent(role)}`,
         unsafeMetadata: { role },
       });
 
-if(error){
-  throw error
-}
-    }catch(error){
+      if (error) {
+        throw error;
+      }
+    } catch (error) {
       setIsError(true);
-      setStatus(getErrorMessage(error))
-
+      setStatus(getErrorMessage(error));
     }
-
-    
   }
 
-  async function handleVerification(event : SubmitEvent<HTMLFormElement>){
+  async function handleVerification(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
     setStatus("");
     setIsError(false);
 
-    if(!signUp){
+    if (!signUp) {
       setIsError(true);
-      setStatus("Authentication is still loading. Please try again later")
+      setStatus("Authentication is still loading. Please try again later.");
       return;
     }
 
-    try{
-      const {error} = await signUp.verifications.verifyEmailCode({
-        code:verificationCode,
-      }) ;
-      if(error){
+    try {
+      const { error } = await signUp.verifications.verifyEmailCode({
+        code: verificationCode,
+      });
+      if (error) {
         throw error;
       }
 
-      if(signUp.status != "complete"){
-        throw new Error("Your email was verified , but signup is not complete.")
+      if (signUp.status !== "complete") {
+        throw new Error("Your email was verified, but signup is not complete.");
       }
       await redirectWithSessionToken();
-    }catch(error){
+    } catch (error) {
       setIsError(true);
-      setStatus(getErrorMessage(error))
+      setStatus(getErrorMessage(error));
     }
-    
-
   }
 
-  async function resendVerificationCode(){
+  async function resendVerificationCode() {
     setStatus("");
     setIsError(false);
 
-    if(!signUp){
-      
+    if (!signUp) {
       return;
     }
 
-    try{
-      const {error} = await signUp.verifications.sendEmailCode() ;
-      if(error){
-         setIsError(true);
-         setStatus(getErrorMessage(error))
-       return;
+    try {
+      const { error } = await signUp.verifications.sendEmailCode();
+      if (error) {
+        setIsError(true);
+        setStatus(getErrorMessage(error));
+        return;
       }
 
-     
-      setStatus("A new verification code has been sent.")
-    }catch(error){
+      setStatus("A new verification code has been sent.");
+    } catch (error) {
       setIsError(true);
-      setStatus(getErrorMessage(error))
+      setStatus(getErrorMessage(error));
     }
+  }
 
-    if(isVerifying){
-      return(
-        <div className = "w-full max-w-md text-left">
-          <button
+  if (isVerifying) {
+    return (
+      <div className="w-full max-w-md text-left">
+        <button
           type="button"
-          onClick={()=>{
+          onClick={() => {
             void signUp?.reset();
             setIsVerifying(false);
             setVerificationCode("");
-            setStatus("")
+            setStatus("");
           }}
-
           className="mb-8 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#5e625c] transition hover:text-[#252724]"
-          >
-             <span aria-hidden="true">←</span>
-            Back to account details
-
-         </button>
-         <div className="text-center" 
-          >
-           <span className="inline-flex rounded-full bg-[#e9f4e6] px-3 py-1.5 text-xs font-semibold text-[#4f754d]">
+        >
+          <span aria-hidden="true">←</span>
+          Back to account details
+        </button>
+        <div className="text-center">
+          <span className="inline-flex rounded-full bg-[#e9f4e6] px-3 py-1.5 text-xs font-semibold text-[#4f754d]">
             Verify your email
-          </span> 
+          </span>
           <h1 className={`${styles.formTitle} mt-4 text-[#171916]`}>
             Check your inbox
           </h1>
-           <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#72766f]">
+          <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#72766f]">
             Enter the six-digit code sent to{" "}
-            <span className="font-semibold text-[#30332f]">{pendingEmail}</span>
-            .
+            <span className="font-semibold text-[#30332f]">{pendingEmail}</span>.
           </p>
-          </div>
-            <form onSubmit={handleVerification} className="mt-8 space-y-5">
+        </div>
+        <form onSubmit={handleVerification} className="mt-8 space-y-5">
           <label className="grid gap-2 text-sm font-semibold text-[#30332f]">
             Verification code
             <input
@@ -287,12 +265,8 @@ if(error){
             </p>
           )}
         </form>
-        </div>
-      )
-
-    }
-    
-
+      </div>
+    );
   }
 
   return (
@@ -326,7 +300,7 @@ if(error){
           <button
             type="button"
             onClick={() => handleSocialSignup("Google")}
-            className="flex cursor-pointer h-12 items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
+            className="flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
               <path
@@ -352,7 +326,7 @@ if(error){
           <button
             type="button"
             onClick={() => handleSocialSignup("GitHub")}
-            className="flex cursor-pointer h-12 items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
+            className="flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
           >
             <svg
               viewBox="0 0 24 24"
@@ -466,7 +440,7 @@ if(error){
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
-              className="absolute cursor-pointer inset-y-0 right-4 text-xs font-semibold text-[#52764f]"
+              className="absolute inset-y-0 right-4 cursor-pointer text-xs font-semibold text-[#52764f]"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? "Hide" : "Show"}
@@ -503,21 +477,20 @@ if(error){
         <button
           type="submit"
           disabled={isLoading}
-          className="h-12 cursor-pointer w-full rounded-xl bg-[#252724] text-sm font-semibold text-white shadow-sm transition hover:bg-[#3b3e39] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
+          className="h-12 w-full cursor-pointer rounded-xl bg-[#252724] text-sm font-semibold text-white shadow-sm transition hover:bg-[#3b3e39] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
         >
-          {isLoading? "Creating account..." : `Create ${isClient ? "client" : "freelancer"} account`}
+          {isLoading
+            ? "Creating account..."
+            : `Create ${isClient ? "client" : "freelancer"} account`}
         </button>
 
         {status && (
           <p
-            className={`rounded-xl bg-[#edf5eb] px-4 py-3 text-center text-xs font-medium text-[#4e704b]
-              ${
-              isError 
-              ? "bg-[#fff0ee] text-[#914d45]"
-              : "bg-[#edf5eb] text-[#3e704b]"
-            }
-              
-              `}
+            className={`rounded-xl px-4 py-3 text-center text-xs font-medium ${
+              isError
+                ? "bg-[#fff0ee] text-[#914d45]"
+                : "bg-[#edf5eb] text-[#3e704b]"
+            }`}
             role="status"
           >
             {status}
