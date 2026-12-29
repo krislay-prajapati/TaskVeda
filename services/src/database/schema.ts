@@ -14,6 +14,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  unique
 } from "drizzle-orm/pg-core";
 
 export const accountRole = pgEnum("account_role", ["FREELANCER", "CLIENT"]);
@@ -40,7 +41,13 @@ export const accounts = pgTable("accounts", {
   isOnboardingComplete: boolean("isOnboardingComplete").default(false),
   created_at: timestamp("created_at", { withTimezone: true }),
   updated_at: timestamp("updated_at", { withTimezone: true }),
-});
+},
+(table) => [
+  unique("accounts_auth_id_role_unique").on(table.auth_id,table.role),
+],
+
+);
+
 
 export const client_metadata = pgTable("client_metadata", {
   id: uuid("id").defaultRandom().primaryKey(),

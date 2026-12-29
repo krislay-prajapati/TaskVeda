@@ -31,8 +31,26 @@ export const getBearerToken = (authorizationHeader: string | undefined) => {
     return null;
   }
 
-  const token = authorizationHeader?.slice("Bearer ".length).trim();
+  const token = authorizationHeader.slice("Bearer ".length).trim();
   return token || null;
+};
+
+const verifyClerkToken = async (token: unknown) => {
+  if (typeof token !== "string" || !token.trim()) {
+    throw new ApiError(401, "Authentication token is required.");
+  }
+
+  if (!env.clerkSecretKey) {
+    throw new ApiError(503, "Authentication is not configured.");
+  }
+
+  try {
+    return await verifyToken(token, {
+      secretKey: env.clerkSecretKey,
+    });
+  } catch {
+    throw new ApiError(401, "Authentication token is invalid or expired.");
+  }
 };
 
 const isAccountAvailable = async (
@@ -43,8 +61,13 @@ const isAccountAvailable = async (
   const cachedValue = await redis.get(cacheKey);
 
   if (cachedValue) {
-    await redis.expire(cacheKey, ACCOUNT_AUTH_CACHE_TTL_SECONDS);
-    return JSON.parse(cachedValue) as CachedAccountAuth;
+    try {
+      const parsed = JSON.parse(cachedValue) as CachedAccountAuth;
+      await redis.expire(cacheKey, ACCOUNT_AUTH_CACHE_TTL_SECONDS);
+      return parsed;
+    } catch {
+      // Corrupt cache entry ignore karke DB se fresh load karo
+    }
   }
 
   const databaseRole = requestedRole === "client" ? "CLIENT" : "FREELANCER";
@@ -75,32 +98,23 @@ export const authenticateAccount = async (
   token: unknown,
   requestedRole: unknown,
 ) => {
-  if (typeof token !== "string" || !token) {
-    throw new ApiError(401, "Authentication token is required.");
-  }
   if (!isAccountRole(requestedRole)) {
     throw new ApiError(400, "A valid account role is required.");
   }
-  if (!env.clerkSecretKey) {
-    throw new ApiError(503, "Authentication is not configured.");
-  }
 
-  try {
-    const claims = await verifyToken(token, { secretKey: env.clerkSecretKey });
-    return {
-      ...(await isAccountAvailable(requestedRole, claims.sub)),
-      sessionId: typeof claims.sid === "string" ? claims.sid : undefined,
-    };
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    throw new ApiError(401, "Authentication token is invalid or expired.");
-  }
+  const claims = await verifyClerkToken(token);
+  const accountAuth = await isAccountAvailable(requestedRole, claims.sub);
+
+  return {
+    ...accountAuth,
+    sessionId: typeof claims.sid === "string" ? claims.sid : undefined,
+  };
 };
 
 export const isAuthenticated: RequestHandler = asyncHandler(
   async (request, _response, next) => {
-    const token = getBearerToken(request?.headers.authorization);
-    const requestedRole = request.body?.role ?? request?.query.role;
+    const token = getBearerToken(request.headers.authorization);
+    const requestedRole = request.body?.role ?? request.query?.role;
 
     if (!token) {
       throw new ApiError(401, "Please do login to access this API!");
@@ -110,16 +124,7 @@ export const isAuthenticated: RequestHandler = asyncHandler(
       throw new ApiError(400, "A valid account role is required.");
     }
 
-    let claims: Awaited<ReturnType<typeof verifyToken>>;
-
-    try {
-      claims = await verifyToken(token, {
-        secretKey: env.clerkSecretKey,
-      });
-    } catch (error) {
-      throw new ApiError(401, "Authentication token is invalid or expired.");
-    }
-
+    const claims = await verifyClerkToken(token);
     const accountAuth = await isAccountAvailable(requestedRole, claims.sub);
 
     request.auth = {

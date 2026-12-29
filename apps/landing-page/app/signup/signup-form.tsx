@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { SubmitEvent, useState } from "react";
+import { SubmitEvent, useEffect, useState } from "react";
 import { countries } from "./countries";
 import styles from "./signup.module.css";
-import { useSignUp } from "@clerk/nextjs";
+import { useAuth, useSignUp, useUser } from "@clerk/nextjs";
 
 interface SignupFormProps {
   role: "client" | "freelancer";
@@ -12,15 +12,38 @@ interface SignupFormProps {
 
 export function SignupForm({ role }: SignupFormProps) {
   const { signUp, fetchStatus } = useSignUp();
+  const { getToken } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState("");
   const [isError, setIsError] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
+  const { user } = useUser();
 
   const isClient = role === "client";
   const isLoading = fetchStatus === "fetching";
+
+  function goToBackendSync(sessionRole: unknown, token: string | null) {
+    if (typeof sessionRole !== "string") {
+      window.location.assign("/error?reason=account_not_registered");
+      return;
+    }
+    if (!token) {
+      window.location.assign("/error?reason=invalid_or_expired_token");
+      return;
+    }
+    window.location.assign(
+      `/api/sign-up?token=${encodeURIComponent(token)}&role=${encodeURIComponent(sessionRole)}`,
+    );
+  }
+
+  useEffect(() => {
+    if (!user) return;
+    void (async () => {
+      goToBackendSync(user.unsafeMetadata.role, await getToken());
+    })();
+  }, [getToken, user]);
 
   function getErrorMessage(error: unknown) {
     if (error instanceof Error) {
@@ -30,13 +53,15 @@ export function SignupForm({ role }: SignupFormProps) {
     if (error && typeof error === "object" && "message" in error) {
       return String(error.message);
     }
-    return "We couldn't create your account. Please try again later.";
+
+    return "We couldn't create account. Please check your details and try again.";
   }
 
   async function redirectWithSessionToken() {
     if (!signUp) {
       return;
     }
+
     const { error } = await signUp.finalize({
       navigate: async ({ session, decorateUrl }) => {
         const token = await session.getToken();
@@ -52,6 +77,7 @@ export function SignupForm({ role }: SignupFormProps) {
         );
       },
     });
+
     if (error) {
       throw error;
     }
@@ -64,13 +90,11 @@ export function SignupForm({ role }: SignupFormProps) {
 
     if (!signUp) {
       setIsError(true);
-      setStatus(
-        "Authentication is still loading. Please wait a moment and try again.",
-      );
+      setStatus("Authentication is still loading. Please try again.");
       return;
     }
 
-    const formData = new FormData(event.currentTarget);
+    const formData = new FormData(event?.currentTarget);
     const emailAddress = String(formData.get("email") ?? "");
 
     try {
@@ -94,6 +118,7 @@ export function SignupForm({ role }: SignupFormProps) {
         await redirectWithSessionToken();
         return;
       }
+
       const verification = await signUp.verifications.sendEmailCode();
 
       if (verification.error) {
@@ -115,7 +140,7 @@ export function SignupForm({ role }: SignupFormProps) {
 
     if (!signUp) {
       setIsError(true);
-      setStatus("Authentication is still loading. Please try again later.");
+      setStatus("Authentication is still loading. Please try again.");
       return;
     }
 
@@ -123,7 +148,7 @@ export function SignupForm({ role }: SignupFormProps) {
       const { error } = await signUp.sso({
         strategy: provider === "Google" ? "oauth_google" : "oauth_github",
         redirectUrl: `/auth/complete?role=${encodeURIComponent(role)}`,
-        redirectCallbackUrl: `/signup?role=${encodeURIComponent(role)}`,
+        redirectCallbackUrl: `/signup?role=${role}`,
         unsafeMetadata: { role },
       });
 
@@ -143,7 +168,7 @@ export function SignupForm({ role }: SignupFormProps) {
 
     if (!signUp) {
       setIsError(true);
-      setStatus("Authentication is still loading. Please try again later.");
+      setStatus("Authentication is still loading. Please try again.");
       return;
     }
 
@@ -151,6 +176,7 @@ export function SignupForm({ role }: SignupFormProps) {
       const { error } = await signUp.verifications.verifyEmailCode({
         code: verificationCode,
       });
+
       if (error) {
         throw error;
       }
@@ -158,6 +184,7 @@ export function SignupForm({ role }: SignupFormProps) {
       if (signUp.status !== "complete") {
         throw new Error("Your email was verified, but signup is not complete.");
       }
+
       await redirectWithSessionToken();
     } catch (error) {
       setIsError(true);
@@ -175,6 +202,7 @@ export function SignupForm({ role }: SignupFormProps) {
 
     try {
       const { error } = await signUp.verifications.sendEmailCode();
+
       if (error) {
         setIsError(true);
         setStatus(getErrorMessage(error));
@@ -204,6 +232,7 @@ export function SignupForm({ role }: SignupFormProps) {
           <span aria-hidden="true">←</span>
           Back to account details
         </button>
+
         <div className="text-center">
           <span className="inline-flex rounded-full bg-[#e9f4e6] px-3 py-1.5 text-xs font-semibold text-[#4f754d]">
             Verify your email
@@ -213,9 +242,11 @@ export function SignupForm({ role }: SignupFormProps) {
           </h1>
           <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#72766f]">
             Enter the six-digit code sent to{" "}
-            <span className="font-semibold text-[#30332f]">{pendingEmail}</span>.
+            <span className="font-semibold text-[#30332f]">{pendingEmail}</span>
+            .
           </p>
         </div>
+
         <form onSubmit={handleVerification} className="mt-8 space-y-5">
           <label className="grid gap-2 text-sm font-semibold text-[#30332f]">
             Verification code
@@ -300,7 +331,7 @@ export function SignupForm({ role }: SignupFormProps) {
           <button
             type="button"
             onClick={() => handleSocialSignup("Google")}
-            className="flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
+            className="flex cursor-pointer h-12 items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
               <path
@@ -326,7 +357,7 @@ export function SignupForm({ role }: SignupFormProps) {
           <button
             type="button"
             onClick={() => handleSocialSignup("GitHub")}
-            className="flex h-12 cursor-pointer items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
+            className="flex cursor-pointer h-12 items-center justify-center gap-3 rounded-xl border border-black/13 bg-white px-4 text-sm font-semibold text-[#30332f] transition hover:border-black/20 hover:bg-[#f8f9f7] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
           >
             <svg
               viewBox="0 0 24 24"
@@ -440,7 +471,7 @@ export function SignupForm({ role }: SignupFormProps) {
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
-              className="absolute inset-y-0 right-4 cursor-pointer text-xs font-semibold text-[#52764f]"
+              className="absolute cursor-pointer inset-y-0 right-4 text-xs font-semibold text-[#52764f]"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? "Hide" : "Show"}
@@ -474,10 +505,18 @@ export function SignupForm({ role }: SignupFormProps) {
           </span>
         </label>
 
+        <div
+          id="clerk-captcha"
+          data-cl-theme="light"
+          data-cl-size="flexible"
+          data-cl-language="auto"
+          className="flex w-full justify-center"
+        />
+
         <button
           type="submit"
           disabled={isLoading}
-          className="h-12 w-full cursor-pointer rounded-xl bg-[#252724] text-sm font-semibold text-white shadow-sm transition hover:bg-[#3b3e39] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
+          className="h-12 cursor-pointer w-full rounded-xl bg-[#252724] text-sm font-semibold text-white shadow-sm transition hover:bg-[#3b3e39] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#4c7849]"
         >
           {isLoading
             ? "Creating account..."
@@ -486,11 +525,14 @@ export function SignupForm({ role }: SignupFormProps) {
 
         {status && (
           <p
-            className={`rounded-xl px-4 py-3 text-center text-xs font-medium ${
-              isError
-                ? "bg-[#fff0ee] text-[#914d45]"
-                : "bg-[#edf5eb] text-[#3e704b]"
-            }`}
+            className={`rounded-xl bg-[#edf5eb] px-4 py-3 text-center text-xs font-medium text-[#4e704b]
+              
+              ${
+                isError
+                  ? "bg-[#fff0ee] text-[#914d45]"
+                  : "bg-[#edf5eb] text-[#3e704b]"
+              }
+              `}
             role="status"
           >
             {status}

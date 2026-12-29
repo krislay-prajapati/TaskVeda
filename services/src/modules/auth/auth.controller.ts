@@ -34,7 +34,7 @@ export const getAuthStatus: RequestHandler = (request, response) => {
 
 export const signup: RequestHandler = asyncHandler(
   async (request, response) => {
-    let auth: Awaited<ReturnType<typeof authenticateAccount>>;
+    let auth: Awaited<ReturnType<typeof authenticateAccount>> | undefined;
     const token = getBearerToken(request.headers.authorization);
     const requestedRole = request.body?.role;
 
@@ -44,7 +44,8 @@ export const signup: RequestHandler = asyncHandler(
         await receiveSignup(auth);
       }
     } catch (error) {
-      await request.logger.warn({
+      console.error("SIGNUP 500 ERROR:", error);
+      await request.logger?.warn({
         message: "User signup failed",
         eventName: "auth.signup.failed",
         attributes: {
@@ -55,12 +56,12 @@ export const signup: RequestHandler = asyncHandler(
       throw error;
     }
 
-    if (!auth.accountExists) {
-      await request.logger.info({
+    if (!auth?.accountExists) {
+      await request.logger?.info({
         message: "User signed up",
         eventName: "auth.signup.succeeded",
         attributes: {
-          "user.id": auth.userId,
+          "user.id": auth?.userId,
         },
       });
     }
